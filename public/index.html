@@ -1,0 +1,2248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Cube Solver — scan &amp; solve</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0e1015;
+  --panel:#171a21;
+  --panel-2:#1e222b;
+  --line:#2a2f3a;
+  --text:#eef0f4;
+  --text-dim:#9aa2b1;
+  --accent:#3fa9ff;
+  --accent-dim:#1c4e78;
+  --amber:#ff9a3c;
+  --good:#3ddc84;
+  --bad:#ff5d5d;
+  --c-U:#f5f5f0;
+  --c-D:#ffd500;
+  --c-F:#00a651;
+  --c-B:#0051ba;
+  --c-R:#e2231a;
+  --c-L:#ff8c00;
+  --radius:14px;
+}
+*{box-sizing:border-box;}
+html,body{height:100%;}
+body{
+  margin:0;
+  background:
+    radial-gradient(1200px 600px at 50% -10%, #182236 0%, var(--bg) 55%);
+  color:var(--text);
+  font-family:'Inter',system-ui,-apple-system,sans-serif;
+  -webkit-tap-highlight-color:transparent;
+  overscroll-behavior:none;
+}
+.app{max-width:640px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column;padding:0 0 24px;}
+header.top{
+  padding:18px 20px 14px;
+  display:flex;align-items:center;gap:10px;
+  border-bottom:1px solid var(--line);
+  position:sticky;top:0;background:rgba(14,16,21,0.9);backdrop-filter:blur(8px);z-index:50;
+}
+header.top .mark{
+  width:30px;height:30px;border-radius:8px;
+  background:conic-gradient(from 45deg,var(--c-U),var(--c-D),var(--c-F),var(--c-B),var(--c-R),var(--c-L),var(--c-U));
+  flex:none;
+}
+header.top h1{font-family:'Space Grotesk',sans-serif;font-size:17px;font-weight:600;margin:0;letter-spacing:0.2px;}
+header.top .stepdots{margin-left:auto;display:flex;gap:6px;}
+header.top .stepdots span{width:6px;height:6px;border-radius:50%;background:var(--line);transition:background .2s;}
+header.top .stepdots span.active{background:var(--accent);}
+header.top .stepdots span.done{background:var(--good);}
+
+main{flex:1;padding:20px;display:flex;flex-direction:column;gap:16px;}
+h2.title{font-family:'Space Grotesk',sans-serif;font-size:22px;margin:4px 0 2px;font-weight:600;}
+p.sub{color:var(--text-dim);font-size:14.5px;line-height:1.5;margin:0 0 6px;}
+
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px;}
+.btn{
+  appearance:none;border:none;cursor:pointer;
+  font-family:inherit;font-weight:600;font-size:15px;
+  padding:13px 20px;border-radius:11px;
+  background:var(--accent);color:#06121e;
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  transition:transform .08s ease, opacity .15s;
+  width:100%;
+}
+.btn:active{transform:scale(0.98);}
+.btn.secondary{background:var(--panel-2);color:var(--text);border:1px solid var(--line);}
+.btn.ghost{background:transparent;color:var(--text-dim);border:1px solid var(--line);}
+.btn.amber{background:var(--amber);color:#2a1400;}
+.btn:disabled{opacity:0.4;cursor:not-allowed;}
+.btn.small{width:auto;padding:9px 14px;font-size:13.5px;}
+.row{display:flex;gap:10px;}
+.row > *{flex:1;}
+
+/* ---------- intro ---------- */
+.intro-hero{
+  aspect-ratio:16/10;border-radius:var(--radius);overflow:hidden;position:relative;
+  background:linear-gradient(160deg,#141926,#0c0e13 70%);
+  border:1px solid var(--line);
+  display:flex;align-items:center;justify-content:center;
+}
+.steplist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;}
+.steplist li{display:flex;gap:12px;align-items:flex-start;font-size:14.5px;color:var(--text-dim);}
+.steplist .n{
+  flex:none;width:22px;height:22px;border-radius:50%;background:var(--panel-2);
+  border:1px solid var(--line);color:var(--text);
+  font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center;font-family:'IBM Plex Mono',monospace;
+}
+
+/* ---------- scan screen ---------- */
+.camwrap{
+  position:relative;border-radius:var(--radius);overflow:hidden;
+  background:#000;border:1px solid var(--line);
+  aspect-ratio:3/4;
+}
+video{width:100%;height:100%;object-fit:cover;display:block;}
+canvas.hidden-canvas{display:none;}
+.grid-overlay{position:absolute;inset:0;pointer-events:none;}
+.grid-square{
+  position:absolute;
+  border:1.5px solid rgba(255,255,255,0.55);
+}
+.grid-square .dot{
+  position:absolute;left:50%;top:50%;width:9px;height:9px;margin:-4.5px;border-radius:50%;
+  background:rgba(255,255,255,0.85);box-shadow:0 0 0 2px rgba(0,0,0,0.35);
+}
+.facelabel{
+  position:absolute;top:10px;left:10px;background:rgba(10,12,16,0.72);
+  border:1px solid var(--line);padding:6px 10px;border-radius:9px;
+  font-family:'IBM Plex Mono',monospace;font-size:12.5px;letter-spacing:0.5px;
+  display:flex;align-items:center;gap:6px;
+}
+.facelabel .swatch{width:11px;height:11px;border-radius:3px;}
+.camerr{padding:16px;text-align:center;color:var(--text-dim);font-size:14px;}
+
+.guide{display:flex;align-items:center;gap:14px;padding:4px 2px;}
+.guide-cube{flex:none;width:64px;height:64px;position:relative;perspective:260px;}
+.guide-cube .box{position:absolute;inset:0;transform-style:preserve-3d;transform:rotateX(-22deg) rotateY(-32deg);}
+.guide-cube .face{position:absolute;width:44px;height:44px;left:10px;top:10px;border:1px solid rgba(255,255,255,0.25);}
+.guide-cube .f-top{background:#3a4050;transform:rotateX(90deg) translateZ(22px);}
+.guide-cube .f-front{background:#2a2f3a;transform:translateZ(22px);}
+.guide-cube .f-right{background:#22262f;transform:rotateY(90deg) translateZ(22px);}
+.guide-cube .face.on{background:var(--accent);box-shadow:0 0 14px rgba(63,169,255,0.7);}
+.guide-text{font-size:13.5px;color:var(--text-dim);line-height:1.5;}
+.guide-text b{color:var(--text);}
+
+.swatchgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 4px;}
+.swatch3{aspect-ratio:1;border-radius:9px;border:1px solid rgba(255,255,255,0.15);}
+
+/* ---------- net review ---------- */
+.net{
+  display:grid;
+  grid-template-columns:repeat(12,1fr);
+  grid-template-rows:repeat(9,1fr);
+  gap:3px;
+  aspect-ratio:12/9;
+  margin:6px 0;
+}
+.net .facegrid{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:2px;position:relative;border-radius:6px;overflow:hidden;}
+.net .facegrid.U{grid-column:4/7;grid-row:1/4;}
+.net .facegrid.L{grid-column:1/4;grid-row:4/7;}
+.net .facegrid.F{grid-column:4/7;grid-row:4/7;}
+.net .facegrid.R{grid-column:7/10;grid-row:4/7;}
+.net .facegrid.B{grid-column:10/13;grid-row:4/7;}
+.net .facegrid.D{grid-column:4/7;grid-row:7/10;}
+.net .cell{cursor:pointer;transition:filter .1s;}
+.net .cell:active{filter:brightness(1.3);}
+.net .facegrid .lbl{
+  position:absolute;top:2px;left:3px;font-family:'IBM Plex Mono',monospace;
+  font-size:9px;color:rgba(0,0,0,0.45);z-index:2;pointer-events:none;font-weight:600;
+}
+.facecontrols{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;}
+.facecontrols .fc{
+  display:flex;align-items:center;gap:6px;background:var(--panel-2);border:1px solid var(--line);
+  border-radius:9px;padding:6px 6px 6px 10px;font-family:'IBM Plex Mono',monospace;font-size:12.5px;
+}
+.facecontrols .fc button{
+  border:none;background:var(--line);color:var(--text);width:24px;height:24px;border-radius:6px;cursor:pointer;font-size:13px;
+}
+.counts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;}
+.countchip{
+  display:flex;align-items:center;gap:6px;padding:5px 9px;border-radius:20px;
+  background:var(--panel-2);border:1px solid var(--line);font-family:'IBM Plex Mono',monospace;font-size:12px;
+}
+.countchip .sw{width:10px;height:10px;border-radius:3px;}
+.countchip.bad{border-color:var(--bad);color:var(--bad);}
+.msgbox{border-radius:10px;padding:12px 14px;font-size:13.5px;line-height:1.5;margin-top:10px;}
+.msgbox.err{background:rgba(255,93,93,0.1);border:1px solid rgba(255,93,93,0.35);color:#ffb3b3;}
+.msgbox.ok{background:rgba(61,220,132,0.1);border:1px solid rgba(61,220,132,0.35);color:#a9f0c6;}
+.msgbox.info{background:rgba(63,169,255,0.08);border:1px solid rgba(63,169,255,0.3);color:#bfe1ff;}
+
+/* ---------- solve / playback ---------- */
+.viewer{
+  position:relative;border-radius:var(--radius);overflow:hidden;background:radial-gradient(circle at 50% 30%,#1a2030,#0a0c10 75%);
+  border:1px solid var(--line);aspect-ratio:1/1;touch-action:none;
+}
+.viewer canvas{display:block;width:100%;height:100%;}
+.movehud{
+  position:absolute;top:12px;left:0;right:0;display:flex;justify-content:center;pointer-events:none;
+}
+.movehud .chip{
+  background:rgba(10,12,16,0.75);border:1px solid var(--line);border-radius:10px;
+  padding:8px 16px;font-family:'IBM Plex Mono',monospace;font-size:20px;font-weight:600;letter-spacing:1px;
+}
+.stepline{
+  display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--text-dim);margin-top:2px;
+}
+.progressbar{height:4px;background:var(--panel-2);border-radius:3px;overflow:hidden;margin:8px 0;}
+.progressbar > i{display:block;height:100%;background:var(--accent);width:0%;transition:width .2s;}
+.playctrls{display:flex;gap:8px;align-items:center;}
+.playctrls .btn{padding:12px;width:52px;flex:none;font-size:18px;}
+.playctrls .btn.wide{flex:1;width:auto;}
+.movedesc{font-size:14px;color:var(--text-dim);text-align:center;min-height:20px;}
+select{
+  background:var(--panel-2);color:var(--text);border:1px solid var(--line);border-radius:8px;
+  padding:8px 10px;font-family:inherit;font-size:13px;
+}
+.spinner{
+  width:16px;height:16px;border-radius:50%;border:2px solid rgba(255,255,255,0.25);border-top-color:var(--accent);
+  animation:spin 0.8s linear infinite;flex:none;
+}
+@keyframes spin{to{transform:rotate(360deg);}}
+.engine-status{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text-dim);}
+.hidden{display:none !important;}
+footer.hint{text-align:center;color:var(--text-dim);font-size:12px;padding:6px 0 0;}
+a{color:var(--accent);}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="top">
+    <div class="mark"></div>
+    <h1>Cube Solver</h1>
+    <div class="stepdots" id="stepdots"></div>
+  </header>
+
+  <main id="main">
+
+    <!-- ============ SCREEN: INTRO ============ -->
+    <section id="screen-intro">
+      <div class="intro-hero">
+        <div class="guide-cube" style="width:120px;height:120px;perspective:500px;">
+          <div class="box" style="transform:rotateX(-24deg) rotateY(-34deg);">
+            <div class="face f-top" style="width:84px;height:84px;left:18px;top:18px;background:var(--c-U);transform:rotateX(90deg) translateZ(42px);"></div>
+            <div class="face f-front" style="width:84px;height:84px;left:18px;top:18px;background:var(--c-F);transform:translateZ(42px);"></div>
+            <div class="face f-right" style="width:84px;height:84px;left:18px;top:18px;background:var(--c-R);transform:rotateY(90deg) translateZ(42px);"></div>
+          </div>
+        </div>
+      </div>
+      <h2 class="title">Scan your cube, watch it solve itself</h2>
+      <p class="sub">Point your camera at each of the 6 faces. We'll figure out the exact scramble, calculate a short solution, and walk through it move by move on an animated cube.</p>
+      <div class="card">
+        <ol class="steplist" style="counter-reset:s;">
+          <li><span class="n">1</span> Scan all six faces with your camera (about 30 seconds)</li>
+          <li><span class="n">2</span> Quickly check the colors we read are correct</li>
+          <li><span class="n">3</span> Get a full step-by-step animated solution</li>
+        </ol>
+      </div>
+      <div class="msgbox info">Needs camera access, and works best in good, even light. This runs entirely in your browser — nothing is uploaded anywhere.</div>
+      <button class="btn" id="btn-start">Start scanning</button>
+      <button class="btn ghost" id="btn-manual" style="margin-top:10px;">Or enter colors manually →</button>
+    </section>
+
+    <!-- ============ SCREEN: SCAN ============ -->
+    <section id="screen-scan" class="hidden">
+      <h2 class="title" id="scan-title">Scan face 1 of 6</h2>
+      <p class="sub" id="scan-instructions"></p>
+
+      <div class="guide" id="scan-guide"></div>
+
+      <div class="camwrap" id="camwrap">
+        <video id="video" autoplay playsinline muted></video>
+        <div class="grid-overlay" id="grid-overlay"></div>
+        <div class="facelabel" id="facelabel"><span class="swatch" style="background:#888"></span><span id="facelabel-text">U</span></div>
+      </div>
+      <canvas class="hidden-canvas" id="canvas"></canvas>
+
+      <div id="scan-review" class="hidden">
+        <p class="sub" style="margin-top:10px;">Here's what we read off that face:</p>
+        <div class="swatchgrid" id="review-grid"></div>
+      </div>
+
+      <div class="row" style="margin-top:6px;">
+        <button class="btn secondary" id="btn-capture">Capture face</button>
+      </div>
+      <div class="row hidden" id="review-actions">
+        <button class="btn ghost" id="btn-retake">Retake</button>
+        <button class="btn" id="btn-accept">Looks good →</button>
+      </div>
+      <div class="msgbox err hidden" id="cam-error"></div>
+    </section>
+
+    <!-- ============ SCREEN: REVIEW / NET ============ -->
+    <section id="screen-review" class="hidden">
+      <h2 class="title" id="review-title">Check the colors</h2>
+      <p class="sub" id="review-sub">This is the unfolded cube as we read it. Tap any square to fix a misread color. If a whole face looks rotated, use the controls below to spin it or rescan it.</p>
+      <div class="card">
+        <div class="net" id="net"></div>
+      </div>
+      <div class="facecontrols" id="facecontrols"></div>
+      <div class="counts" id="counts"></div>
+      <div id="review-msg"></div>
+      <div class="row" style="margin-top:16px;">
+        <button class="btn secondary" id="btn-autofix">Try auto-fix</button>
+        <button class="btn" id="btn-solve">Solve it →</button>
+      </div>
+      <button class="btn ghost" id="btn-review-back" style="margin-top:14px;">← Start over</button>
+    </section>
+
+    <!-- ============ SCREEN: SOLVE / PLAYBACK ============ -->
+    <section id="screen-solve" class="hidden">
+      <h2 class="title" id="solve-title">Solution</h2>
+      <p class="sub" id="solve-sub"></p>
+
+      <div class="viewer" id="viewer">
+        <div class="movehud"><div class="chip" id="movechip">—</div></div>
+      </div>
+
+      <div class="stepline">
+        <span id="step-counter">Step 0 / 0</span>
+        <span id="step-speed-label">Speed</span>
+      </div>
+      <div class="progressbar"><i id="progressfill"></i></div>
+      <div class="movedesc" id="movedesc">Tap play to begin</div>
+
+      <div class="playctrls">
+        <button class="btn ghost" id="btn-prev">⟲</button>
+        <button class="btn amber wide" id="btn-play">▶ Play</button>
+        <button class="btn ghost" id="btn-next">⟳</button>
+        <select id="speed-select">
+          <option value="900">Slow</option>
+          <option value="550" selected>Normal</option>
+          <option value="280">Fast</option>
+        </select>
+      </div>
+
+      <button class="btn secondary" id="btn-rescan" style="margin-top:18px;">Scan a different cube</button>
+    </section>
+
+  </main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/* =========================================================================
+   Embedded cube.js (ldez/cubejs, MIT License) — https://github.com/ldez/cubejs
+   Used here only for cube representation + reachability validation.
+   The actual solving search now runs in Python (see app.py / kociemba).
+   ========================================================================= */
+(function() {
+  // Centers
+  var B, BL, BR, Cube, D, DB, DBL, DF, DFR, DL, DLF, DR, DRB, F, FL, FR, L, R, U, UB, UBR, UF, UFL, UL, ULB, UR, URF, centerColor, centerFacelet, cornerColor, cornerFacelet, edgeColor, edgeFacelet;
+
+  [U, R, F, D, L, B] = [0, 1, 2, 3, 4, 5];
+
+  // Corners
+  [URF, UFL, ULB, UBR, DFR, DLF, DBL, DRB] = [0, 1, 2, 3, 4, 5, 6, 7];
+
+  // Edges
+  [UR, UF, UL, UB, DR, DF, DL, DB, FR, FL, BL, BR] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+
+  [centerFacelet, cornerFacelet, edgeFacelet] = (function() {
+    var _B, _D, _F, _L, _R, _U;
+    _U = function(x) {
+      return x - 1;
+    };
+    _R = function(x) {
+      return _U(9) + x;
+    };
+    _F = function(x) {
+      return _R(9) + x;
+    };
+    _D = function(x) {
+      return _F(9) + x;
+    };
+    _L = function(x) {
+      return _D(9) + x;
+    };
+    _B = function(x) {
+      return _L(9) + x;
+    };
+    return [
+      // Centers
+      [4,
+      13,
+      22,
+      31,
+      40,
+      49],
+      // Corners
+      [[_U(9),
+      _R(1),
+      _F(3)],
+      [_U(7),
+      _F(1),
+      _L(3)],
+      [_U(1),
+      _L(1),
+      _B(3)],
+      [_U(3),
+      _B(1),
+      _R(3)],
+      [_D(3),
+      _F(9),
+      _R(7)],
+      [_D(1),
+      _L(9),
+      _F(7)],
+      [_D(7),
+      _B(9),
+      _L(7)],
+      [_D(9),
+      _R(9),
+      _B(7)]],
+      // Edges
+      [[_U(6),
+      _R(2)],
+      [_U(8),
+      _F(2)],
+      [_U(4),
+      _L(2)],
+      [_U(2),
+      _B(2)],
+      [_D(6),
+      _R(8)],
+      [_D(2),
+      _F(8)],
+      [_D(4),
+      _L(8)],
+      [_D(8),
+      _B(8)],
+      [_F(6),
+      _R(4)],
+      [_F(4),
+      _L(6)],
+      [_B(6),
+      _L(4)],
+      [_B(4),
+      _R(6)]]
+    ];
+  })();
+
+  centerColor = ['U', 'R', 'F', 'D', 'L', 'B'];
+
+  cornerColor = [['U', 'R', 'F'], ['U', 'F', 'L'], ['U', 'L', 'B'], ['U', 'B', 'R'], ['D', 'F', 'R'], ['D', 'L', 'F'], ['D', 'B', 'L'], ['D', 'R', 'B']];
+
+  edgeColor = [['U', 'R'], ['U', 'F'], ['U', 'L'], ['U', 'B'], ['D', 'R'], ['D', 'F'], ['D', 'L'], ['D', 'B'], ['F', 'R'], ['F', 'L'], ['B', 'L'], ['B', 'R']];
+
+  Cube = (function() {
+    var faceNames, faceNums, parseAlg;
+
+    class Cube {
+      constructor(other) {
+        var x;
+        if (other != null) {
+          this.init(other);
+        } else {
+          this.identity();
+        }
+        // For moves to avoid allocating new objects each time
+        this.newCenter = (function() {
+          var k, results;
+          results = [];
+          for (x = k = 0; k <= 5; x = ++k) {
+            results.push(0);
+          }
+          return results;
+        })();
+        this.newCp = (function() {
+          var k, results;
+          results = [];
+          for (x = k = 0; k <= 7; x = ++k) {
+            results.push(0);
+          }
+          return results;
+        })();
+        this.newEp = (function() {
+          var k, results;
+          results = [];
+          for (x = k = 0; k <= 11; x = ++k) {
+            results.push(0);
+          }
+          return results;
+        })();
+        this.newCo = (function() {
+          var k, results;
+          results = [];
+          for (x = k = 0; k <= 7; x = ++k) {
+            results.push(0);
+          }
+          return results;
+        })();
+        this.newEo = (function() {
+          var k, results;
+          results = [];
+          for (x = k = 0; k <= 11; x = ++k) {
+            results.push(0);
+          }
+          return results;
+        })();
+      }
+
+      init(state) {
+        this.center = state.center.slice(0);
+        this.co = state.co.slice(0);
+        this.ep = state.ep.slice(0);
+        this.cp = state.cp.slice(0);
+        return this.eo = state.eo.slice(0);
+      }
+
+      identity() {
+        var x;
+        // Initialize to the identity cube
+        this.center = [0, 1, 2, 3, 4, 5];
+        this.cp = [0, 1, 2, 3, 4, 5, 6, 7];
+        this.co = (function() {
+          var k, results;
+          results = [];
+          for (x = k = 0; k <= 7; x = ++k) {
+            results.push(0);
+          }
+          return results;
+        })();
+        this.ep = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+        return this.eo = (function() {
+          var k, results;
+          results = [];
+          for (x = k = 0; k <= 11; x = ++k) {
+            results.push(0);
+          }
+          return results;
+        })();
+      }
+
+      toJSON() {
+        return {
+          center: this.center,
+          cp: this.cp,
+          co: this.co,
+          ep: this.ep,
+          eo: this.eo
+        };
+      }
+
+      asString() {
+        var corner, edge, i, k, l, m, n, o, ori, p, result;
+        result = [];
+        for (i = k = 0; k <= 5; i = ++k) {
+          result[9 * i + 4] = centerColor[this.center[i]];
+        }
+        for (i = l = 0; l <= 7; i = ++l) {
+          corner = this.cp[i];
+          ori = this.co[i];
+          for (n = m = 0; m <= 2; n = ++m) {
+            result[cornerFacelet[i][(n + ori) % 3]] = cornerColor[corner][n];
+          }
+        }
+        for (i = o = 0; o <= 11; i = ++o) {
+          edge = this.ep[i];
+          ori = this.eo[i];
+          for (n = p = 0; p <= 1; n = ++p) {
+            result[edgeFacelet[i][(n + ori) % 2]] = edgeColor[edge][n];
+          }
+        }
+        return result.join('');
+      }
+
+      static fromString(str) {
+        var col1, col2, cube, i, j, k, l, m, o, ori, p, q, r, ref;
+        cube = new Cube();
+        for (i = k = 0; k <= 5; i = ++k) {
+          for (j = l = 0; l <= 5; j = ++l) {
+            if (str[9 * i + 4] === centerColor[j]) {
+              cube.center[i] = j;
+            }
+          }
+        }
+        for (i = m = 0; m <= 7; i = ++m) {
+          for (ori = o = 0; o <= 2; ori = ++o) {
+            if ((ref = str[cornerFacelet[i][ori]]) === 'U' || ref === 'D') {
+              break;
+            }
+          }
+          col1 = str[cornerFacelet[i][(ori + 1) % 3]];
+          col2 = str[cornerFacelet[i][(ori + 2) % 3]];
+          for (j = p = 0; p <= 7; j = ++p) {
+            if (col1 === cornerColor[j][1] && col2 === cornerColor[j][2]) {
+              cube.cp[i] = j;
+              cube.co[i] = ori % 3;
+            }
+          }
+        }
+        for (i = q = 0; q <= 11; i = ++q) {
+          for (j = r = 0; r <= 11; j = ++r) {
+            if (str[edgeFacelet[i][0]] === edgeColor[j][0] && str[edgeFacelet[i][1]] === edgeColor[j][1]) {
+              cube.ep[i] = j;
+              cube.eo[i] = 0;
+              break;
+            }
+            if (str[edgeFacelet[i][0]] === edgeColor[j][1] && str[edgeFacelet[i][1]] === edgeColor[j][0]) {
+              cube.ep[i] = j;
+              cube.eo[i] = 1;
+              break;
+            }
+          }
+        }
+        return cube;
+      }
+
+      clone() {
+        return new Cube(this.toJSON());
+      }
+
+      // A class method returning a new random cube
+      static random() {
+        return new Cube().randomize();
+      }
+
+      isSolved() {
+        var c, cent, clone, e, k, l, m;
+        clone = this.clone();
+        clone.move(clone.upright());
+        for (cent = k = 0; k <= 5; cent = ++k) {
+          if (clone.center[cent] !== cent) {
+            return false;
+          }
+        }
+        for (c = l = 0; l <= 7; c = ++l) {
+          if (clone.cp[c] !== c) {
+            return false;
+          }
+          if (clone.co[c] !== 0) {
+            return false;
+          }
+        }
+        for (e = m = 0; m <= 11; e = ++m) {
+          if (clone.ep[e] !== e) {
+            return false;
+          }
+          if (clone.eo[e] !== 0) {
+            return false;
+          }
+        }
+        return true;
+      }
+
+      // Multiply this Cube with another Cube, restricted to centers.
+      centerMultiply(other) {
+        var from, k, to;
+        for (to = k = 0; k <= 5; to = ++k) {
+          from = other.center[to];
+          this.newCenter[to] = this.center[from];
+        }
+        [this.center, this.newCenter] = [this.newCenter, this.center];
+        return this;
+      }
+
+      // Multiply this Cube with another Cube, restricted to corners.
+      cornerMultiply(other) {
+        var from, k, to;
+        for (to = k = 0; k <= 7; to = ++k) {
+          from = other.cp[to];
+          this.newCp[to] = this.cp[from];
+          this.newCo[to] = (this.co[from] + other.co[to]) % 3;
+        }
+        [this.cp, this.newCp] = [this.newCp, this.cp];
+        [this.co, this.newCo] = [this.newCo, this.co];
+        return this;
+      }
+
+      // Multiply this Cube with another Cube, restricted to edges
+      edgeMultiply(other) {
+        var from, k, to;
+        for (to = k = 0; k <= 11; to = ++k) {
+          from = other.ep[to];
+          this.newEp[to] = this.ep[from];
+          this.newEo[to] = (this.eo[from] + other.eo[to]) % 2;
+        }
+        [this.ep, this.newEp] = [this.newEp, this.ep];
+        [this.eo, this.newEo] = [this.newEo, this.eo];
+        return this;
+      }
+
+      // Multiply this cube with another Cube
+      multiply(other) {
+        this.centerMultiply(other);
+        this.cornerMultiply(other);
+        this.edgeMultiply(other);
+        return this;
+      }
+
+      move(arg) {
+        var face, k, l, len, move, power, ref, ref1, x;
+        ref = parseAlg(arg);
+        for (k = 0, len = ref.length; k < len; k++) {
+          move = ref[k];
+          face = move / 3 | 0;
+          power = move % 3;
+          for (x = l = 0, ref1 = power; (0 <= ref1 ? l <= ref1 : l >= ref1); x = 0 <= ref1 ? ++l : --l) {
+            this.multiply(Cube.moves[face]);
+          }
+        }
+        return this;
+      }
+
+      upright() {
+        var clone, i, j, k, l, result;
+        clone = this.clone();
+        result = [];
+        for (i = k = 0; k <= 5; i = ++k) {
+          if (clone.center[i] === F) {
+            break;
+          }
+        }
+        switch (i) {
+          case D:
+            result.push("x");
+            break;
+          case U:
+            result.push("x'");
+            break;
+          case B:
+            result.push("x2");
+            break;
+          case R:
+            result.push("y");
+            break;
+          case L:
+            result.push("y'");
+        }
+        if (result.length) {
+          clone.move(result[0]);
+        }
+        for (j = l = 0; l <= 5; j = ++l) {
+          if (clone.center[j] === U) {
+            break;
+          }
+        }
+        switch (j) {
+          case L:
+            result.push("z");
+            break;
+          case R:
+            result.push("z'");
+            break;
+          case D:
+            result.push("z2");
+        }
+        return result.join(' ');
+      }
+
+      static inverse(arg) {
+        var face, k, len, move, power, result, str;
+        result = (function() {
+          var k, len, ref, results;
+          ref = parseAlg(arg);
+          results = [];
+          for (k = 0, len = ref.length; k < len; k++) {
+            move = ref[k];
+            face = move / 3 | 0;
+            power = move % 3;
+            results.push(face * 3 + -(power - 1) + 1);
+          }
+          return results;
+        })();
+        result.reverse();
+        if (typeof arg === 'string') {
+          str = '';
+          for (k = 0, len = result.length; k < len; k++) {
+            move = result[k];
+            face = move / 3 | 0;
+            power = move % 3;
+            str += faceNames[face];
+            if (power === 1) {
+              str += '2';
+            } else if (power === 2) {
+              str += "'";
+            }
+            str += ' ';
+          }
+          return str.substring(0, str.length - 1);
+        } else if (arg.length != null) {
+          return result;
+        } else {
+          return result[0];
+        }
+      }
+
+    };
+
+    Cube.prototype.randomize = (function() {
+      var arePermutationsValid, generateValidRandomOrientation, generateValidRandomPermutation, getNumSwaps, isOrientationValid, randint, randomizeOrientation, result, shuffle;
+      randint = function(min, max) {
+        return min + Math.floor(Math.random() * (max - min + 1));
+      };
+      // Fisher-Yates shuffle adapted from https://stackoverflow.com/questions/2450954/how-to-randomize-shuffle-a-javascript-array
+      shuffle = function(array) {
+        var currentIndex, randomIndex, temporaryValue;
+        currentIndex = array.length;
+        // While there remain elements to shuffle...
+        while (currentIndex !== 0) {
+          // Pick a remaining element...
+          randomIndex = randint(0, currentIndex - 1);
+          currentIndex -= 1;
+          // And swap it with the current element.
+          temporaryValue = array[currentIndex];
+          [array[currentIndex], array[randomIndex]] = [array[randomIndex], array[currentIndex]];
+        }
+      };
+      getNumSwaps = function(arr) {
+        var cur, cycleLength, i, k, numSwaps, ref, seen, x;
+        numSwaps = 0;
+        seen = (function() {
+          var k, ref, results;
+          results = [];
+          for (x = k = 0, ref = arr.length - 1; (0 <= ref ? k <= ref : k >= ref); x = 0 <= ref ? ++k : --k) {
+            results.push(false);
+          }
+          return results;
+        })();
+        while (true) {
+          // We compute the cycle decomposition
+          cur = -1;
+          for (i = k = 0, ref = arr.length - 1; (0 <= ref ? k <= ref : k >= ref); i = 0 <= ref ? ++k : --k) {
+            if (!seen[i]) {
+              cur = i;
+              break;
+            }
+          }
+          if (cur === -1) {
+            break;
+          }
+          cycleLength = 0;
+          while (!seen[cur]) {
+            seen[cur] = true;
+            cycleLength++;
+            cur = arr[cur];
+          }
+          // A cycle is equivalent to cycleLength + 1 swaps
+          numSwaps += cycleLength + 1;
+        }
+        return numSwaps;
+      };
+      arePermutationsValid = function(cp, ep) {
+        var numSwaps;
+        numSwaps = getNumSwaps(ep) + getNumSwaps(cp);
+        return numSwaps % 2 === 0;
+      };
+      generateValidRandomPermutation = function(cp, ep) {
+        // Each shuffle only takes around 12 operations and there's a 50%
+        // chance of a valid permutation so it'll finish in very good time
+        shuffle(ep);
+        shuffle(cp);
+        while (!arePermutationsValid(cp, ep)) {
+          shuffle(ep);
+          shuffle(cp);
+        }
+      };
+      randomizeOrientation = function(arr, numOrientations) {
+        var i, k, ori, ref;
+        ori = 0;
+        for (i = k = 0, ref = arr.length - 1; (0 <= ref ? k <= ref : k >= ref); i = 0 <= ref ? ++k : --k) {
+          ori += (arr[i] = randint(0, numOrientations - 1));
+        }
+      };
+      isOrientationValid = function(arr, numOrientations) {
+        return arr.reduce(function(a, b) {
+          return a + b;
+        }) % numOrientations === 0;
+      };
+      generateValidRandomOrientation = function(co, eo) {
+        // There is a 1/2 and 1/3 probably respectively of each of these
+        // succeeding so the probability of them running 10 times before
+        // success is already only 1% and only gets exponentially lower
+        // and each generation is only in the 10s of operations which is nothing
+        randomizeOrientation(co, 3);
+        while (!isOrientationValid(co, 3)) {
+          randomizeOrientation(co, 3);
+        }
+        randomizeOrientation(eo, 2);
+        while (!isOrientationValid(eo, 2)) {
+          randomizeOrientation(eo, 2);
+        }
+      };
+      result = function() {
+        generateValidRandomPermutation(this.cp, this.ep);
+        generateValidRandomOrientation(this.co, this.eo);
+        return this;
+      };
+      return result;
+    })();
+
+    Cube.moves = [
+      {
+        // U
+        center: [0, 1, 2, 3, 4, 5],
+        cp: [UBR,
+      URF,
+      UFL,
+      ULB,
+      DFR,
+      DLF,
+      DBL,
+      DRB],
+        co: [0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0],
+        ep: [UB,
+      UR,
+      UF,
+      UL,
+      DR,
+      DF,
+      DL,
+      DB,
+      FR,
+      FL,
+      BL,
+      BR],
+        eo: [0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0]
+      },
+      {
+        // R
+        center: [0, 1, 2, 3, 4, 5],
+        cp: [DFR,
+      UFL,
+      ULB,
+      URF,
+      DRB,
+      DLF,
+      DBL,
+      UBR],
+        co: [2,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      2],
+        ep: [FR,
+      UF,
+      UL,
+      UB,
+      BR,
+      DF,
+      DL,
+      DB,
+      DR,
+      FL,
+      BL,
+      UR],
+        eo: [0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0]
+      },
+      {
+        // F
+        center: [0, 1, 2, 3, 4, 5],
+        cp: [UFL,
+      DLF,
+      ULB,
+      UBR,
+      URF,
+      DFR,
+      DBL,
+      DRB],
+        co: [1,
+      2,
+      0,
+      0,
+      2,
+      1,
+      0,
+      0],
+        ep: [UR,
+      FL,
+      UL,
+      UB,
+      DR,
+      FR,
+      DL,
+      DB,
+      UF,
+      DF,
+      BL,
+      BR],
+        eo: [0,
+      1,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0]
+      },
+      {
+        // D
+        center: [0, 1, 2, 3, 4, 5],
+        cp: [URF,
+      UFL,
+      ULB,
+      UBR,
+      DLF,
+      DBL,
+      DRB,
+      DFR],
+        co: [0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0],
+        ep: [UR,
+      UF,
+      UL,
+      UB,
+      DF,
+      DL,
+      DB,
+      DR,
+      FR,
+      FL,
+      BL,
+      BR],
+        eo: [0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0]
+      },
+      {
+        // L
+        center: [0, 1, 2, 3, 4, 5],
+        cp: [URF,
+      ULB,
+      DBL,
+      UBR,
+      DFR,
+      UFL,
+      DLF,
+      DRB],
+        co: [0,
+      1,
+      2,
+      0,
+      0,
+      2,
+      1,
+      0],
+        ep: [UR,
+      UF,
+      BL,
+      UB,
+      DR,
+      DF,
+      FL,
+      DB,
+      FR,
+      UL,
+      DL,
+      BR],
+        eo: [0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0]
+      },
+      {
+        // B
+        center: [0, 1, 2, 3, 4, 5],
+        cp: [URF,
+      UFL,
+      UBR,
+      DRB,
+      DFR,
+      DLF,
+      ULB,
+      DBL],
+        co: [0,
+      0,
+      1,
+      2,
+      0,
+      0,
+      2,
+      1],
+        ep: [UR,
+      UF,
+      UL,
+      BR,
+      DR,
+      DF,
+      DL,
+      BL,
+      FR,
+      FL,
+      UB,
+      DB],
+        eo: [0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      1]
+      },
+      {
+        // E
+        center: [U,
+      F,
+      L,
+      D,
+      B,
+      R],
+        cp: [URF,
+      UFL,
+      ULB,
+      UBR,
+      DFR,
+      DLF,
+      DBL,
+      DRB],
+        co: [0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0],
+        ep: [UR,
+      UF,
+      UL,
+      UB,
+      DR,
+      DF,
+      DL,
+      DB,
+      FL,
+      BL,
+      BR,
+      FR],
+        eo: [0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      1]
+      },
+      {
+        // M
+        center: [B,
+      R,
+      U,
+      F,
+      L,
+      D],
+        cp: [URF,
+      UFL,
+      ULB,
+      UBR,
+      DFR,
+      DLF,
+      DBL,
+      DRB],
+        co: [0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0],
+        ep: [UR,
+      UB,
+      UL,
+      DB,
+      DR,
+      UF,
+      DL,
+      DF,
+      FR,
+      FL,
+      BL,
+      BR],
+        eo: [0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0]
+      },
+      {
+        // S
+        center: [L,
+      U,
+      F,
+      R,
+      D,
+      B],
+        cp: [URF,
+      UFL,
+      ULB,
+      UBR,
+      DFR,
+      DLF,
+      DBL,
+      DRB],
+        co: [0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0],
+        ep: [UL,
+      UF,
+      DL,
+      UB,
+      UR,
+      DF,
+      DR,
+      DB,
+      FR,
+      FL,
+      BL,
+      BR],
+        eo: [1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0]
+      }
+    ];
+
+    faceNums = {
+      U: 0,
+      R: 1,
+      F: 2,
+      D: 3,
+      L: 4,
+      B: 5,
+      E: 6,
+      M: 7,
+      S: 8,
+      x: 9,
+      y: 10,
+      z: 11,
+      u: 12,
+      r: 13,
+      f: 14,
+      d: 15,
+      l: 16,
+      b: 17
+    };
+
+    faceNames = {
+      0: 'U',
+      1: 'R',
+      2: 'F',
+      3: 'D',
+      4: 'L',
+      5: 'B',
+      6: 'E',
+      7: 'M',
+      8: 'S',
+      9: 'x',
+      10: 'y',
+      11: 'z',
+      12: 'u',
+      13: 'r',
+      14: 'f',
+      15: 'd',
+      16: 'l',
+      17: 'b'
+    };
+
+    parseAlg = function(arg) {
+      var k, len, move, part, power, ref, results;
+      if (typeof arg === 'string') {
+        ref = arg.split(/\s+/);
+        // String
+        results = [];
+        for (k = 0, len = ref.length; k < len; k++) {
+          part = ref[k];
+          if (part.length === 0) {
+            // First and last can be empty
+            continue;
+          }
+          if (part.length > 2) {
+            throw new Error(`Invalid move: ${part}`);
+          }
+          move = faceNums[part[0]];
+          if (move === void 0) {
+            throw new Error(`Invalid move: ${part}`);
+          }
+          if (part.length === 1) {
+            power = 0;
+          } else {
+            if (part[1] === '2') {
+              power = 1;
+            } else if (part[1] === "'") {
+              power = 2;
+            } else {
+              throw new Error(`Invalid move: ${part}`);
+            }
+          }
+          results.push(move * 3 + power);
+        }
+        return results;
+      } else if (arg.length != null) {
+        // Already an array
+        return arg;
+      } else {
+        // A single move
+        return [arg];
+      }
+    };
+
+    // x
+    Cube.moves.push(new Cube().move("R M' L'").toJSON());
+
+    // y
+    Cube.moves.push(new Cube().move("U E' D'").toJSON());
+
+    // z
+    Cube.moves.push(new Cube().move("F S B'").toJSON());
+
+    // u
+    Cube.moves.push(new Cube().move("U E'").toJSON());
+
+    // r
+    Cube.moves.push(new Cube().move("R M'").toJSON());
+
+    // f
+    Cube.moves.push(new Cube().move("F S").toJSON());
+
+    // d
+    Cube.moves.push(new Cube().move("D E").toJSON());
+
+    // l
+    Cube.moves.push(new Cube().move("L M").toJSON());
+
+    // b
+    Cube.moves.push(new Cube().move("B S'").toJSON());
+
+    return Cube;
+
+  }).call(this);
+
+  //# Globals
+  if (typeof module !== "undefined" && module !== null) {
+    module.exports = Cube;
+  } else {
+    this.Cube = Cube;
+  }
+
+}).call(this);</script>
+<script>
+(function(){
+"use strict";
+
+/* =========================================================================
+   1. GEOMETRY CORE  (verified against cubejs move semantics offline)
+   ========================================================================= */
+
+// Net-order (row,col 0..2) -> integer grid position, per face.
+// This MUST stay in lockstep with (a) how we instruct the camera scan,
+// and (b) how the 3D viewer rotates layers. Verified by exhaustive test.
+function facePos(face,row,col){
+  switch(face){
+    case 'U': return [col-1, 1, row-1];
+    case 'D': return [col-1, -1, 1-row];
+    case 'F': return [col-1, 1-row, 1];
+    case 'B': return [1-col, 1-row, -1];
+    case 'R': return [1, 1-row, 1-col];
+    case 'L': return [-1, 1-row, col-1];
+  }
+}
+function faceNormal(face){
+  return {U:[0,1,0],D:[0,-1,0],F:[0,0,1],B:[0,0,-1],R:[1,0,0],L:[-1,0,0]}[face];
+}
+const FACE_STRING_ORDER = ['U','R','F','D','L','B']; // order required by Cube.fromString
+const AXIS_SIGN = {U:1,D:-1,F:1,B:-1,R:1,L:-1};
+const MOVE_AXIS = {U:'y',D:'y',F:'z',B:'z',R:'x',L:'x'};
+const MOVE_LAYER = {U:['y',1],D:['y',-1],F:['z',1],B:['z',-1],R:['x',1],L:['x',-1]};
+
+function rotateVec([x,y,z],axis,mult){
+  const theta=-Math.PI/2*mult;
+  const c=Math.round(Math.cos(theta)), s=Math.round(Math.sin(theta));
+  let nx=x,ny=y,nz=z;
+  if(axis==='x'){ny=y*c-z*s; nz=y*s+z*c;}
+  if(axis==='y'){nx=x*c+z*s; nz=-x*s+z*c;}
+  if(axis==='z'){nx=x*c-y*s; ny=x*s+y*c;}
+  return [Math.round(nx),Math.round(ny),Math.round(nz)];
+}
+function parseMove(mv){
+  const face=mv[0];
+  let mult=1;
+  if(mv.indexOf('2')>=0) mult=2;
+  else if(mv.indexOf("'")>=0) mult=-1;
+  return {face,mult};
+}
+function moveEffAxisAngle(mv){
+  const {face,mult}=parseMove(mv);
+  const axis=MOVE_AXIS[face];
+  const effMult=mult*AXIS_SIGN[face];
+  return {axis, theta:-Math.PI/2*effMult, layerAxis:MOVE_LAYER[face][0], layerVal:MOVE_LAYER[face][1], face, mult};
+}
+
+/* =========================================================================
+   2. APP STATE
+   ========================================================================= */
+const SCAN_SEQUENCE = ['U','F','R','B','L','D']; // scan order (any order is fine, this one matches the physical guide)
+const SCAN_META = {
+  U:{title:'Top face (U)', instr:"Keep the cube exactly where it is — don't rotate it. Just angle your camera to look straight down at the TOP face."},
+  F:{title:'Front face (F)', instr:"Now point the camera straight at the face that's facing you."},
+  R:{title:'Right face (R)', instr:"Spin the whole cube 90° the same way as the arrow, so a new face swings around to point at the camera. Keep the same face on top."},
+  B:{title:'Back face (B)', instr:"Spin it another 90°, same direction."},
+  L:{title:'Left face (L)', instr:"One more 90° turn, same direction — you're back where you started, one full spin later."},
+  D:{title:'Bottom face (D)', instr:"Now roll the cube toward yourself (like a forward somersault) so the bottom face ends up facing the camera."},
+};
+
+let scanIndex = 0;
+let captured = {};      // face -> array of 9 {r,g,b} in net order
+let labels = {};        // face -> array of 9 face-letter labels (after classification), net order
+let centerRGB = {};      // face -> {r,g,b} its center sticker color
+let stream = null;
+let manualMode = false;
+
+// Standard WCA-style sticker colors, matching the CSS --c-U/D/F/B/R/L variables.
+// Used as the 3D viewer's fallback palette in manual-entry mode (no photographed centers exist).
+const STANDARD_RGB = {
+  U:{r:245,g:245,b:240}, D:{r:255,g:213,b:0}, F:{r:0,g:166,b:81},
+  B:{r:0,g:81,b:186}, R:{r:226,g:35,b:26}, L:{r:255,g:140,b:0}
+};
+
+/* =========================================================================
+   3. SCREEN NAV
+   ========================================================================= */
+const SCREENS = ['screen-intro','screen-scan','screen-review','screen-solve'];
+function showScreen(id){
+  SCREENS.forEach(s=>document.getElementById(s).classList.toggle('hidden', s!==id));
+  const dots=document.getElementById('stepdots');
+  dots.innerHTML='';
+  const order=['screen-intro','screen-scan','screen-review','screen-solve'];
+  order.forEach(s=>{
+    const d=document.createElement('span');
+    if(s===id) d.className='active';
+    else if(order.indexOf(s)<order.indexOf(id)) d.className='done';
+    dots.appendChild(d);
+  });
+  window.scrollTo(0,0);
+}
+
+/* =========================================================================
+   5. CAMERA + SCANNING
+   ========================================================================= */
+const video = document.getElementById('video');
+const canvas = document.getElementById('canvas');
+
+async function startCamera(){
+  if(stream) return;
+  if(!window.isSecureContext){
+    const err=document.getElementById('cam-error');
+    err.textContent = "This page isn't running in a secure context, so the browser won't allow camera access. Serve it over https://, or open it as http://localhost:PORT (not a plain file:// path or a plain http://<ip> address) — for example, run `python3 -m http.server` in the folder and open http://localhost:8000.";
+    err.classList.remove('hidden');
+    return;
+  }
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    const err=document.getElementById('cam-error');
+    err.textContent = "This browser doesn't expose camera access (navigator.mediaDevices.getUserMedia is unavailable). Try a recent version of Chrome, Safari, Firefox, or Edge.";
+    err.classList.remove('hidden');
+    return;
+  }
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({
+      video:{ facingMode:{ideal:'environment'}, width:{ideal:1280}, height:{ideal:1280} },
+      audio:false
+    });
+    video.srcObject = stream;
+    try{ await video.play(); }catch(playErr){ console.warn('video.play() failed', playErr); }
+    document.getElementById('cam-error').classList.add('hidden');
+    document.getElementById('camwrap').classList.remove('hidden');
+  }catch(e){
+    const err=document.getElementById('cam-error');
+    let extra = '';
+    if(e.name==='NotAllowedError') extra = " You may have denied camera permission — check your browser's site settings and allow camera access for this page, then reload.";
+    else if(e.name==='NotFoundError') extra = " No camera was found on this device.";
+    else if(e.name==='NotReadableError') extra = " Another app or browser tab may already be using the camera.";
+    err.textContent = "Couldn't access the camera (" + (e.message||e.name) + ")." + extra + " If none of that applies: browsers also block camera access on plain file:// pages and on plain http://<ip> addresses — this needs https:// or http://localhost.";
+    err.classList.remove('hidden');
+  }
+}
+function stopCamera(){
+  if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; }
+}
+
+function buildGridOverlay(){
+  const overlay = document.getElementById('grid-overlay');
+  overlay.innerHTML='';
+  // 9 squares over a centered 66% square region
+  const size = 0.62, gap = 0.012;
+  const cell = (size - gap*2) / 3;
+  const origin = (1-size)/2;
+  for(let row=0; row<3; row++){
+    for(let col=0; col<3; col++){
+      const sq = document.createElement('div');
+      sq.className='grid-square';
+      const left = origin + col*(cell+gap);
+      const top = origin + row*(cell+gap);
+      sq.style.left = (left*100)+'%';
+      sq.style.top = (top*100)+'%';
+      sq.style.width = (cell*100)+'%';
+      sq.style.height = (cell*100)+'%';
+      const dot=document.createElement('div');
+      dot.className='dot';
+      sq.appendChild(dot);
+      overlay.appendChild(sq);
+    }
+  }
+}
+buildGridOverlay();
+
+function sampleFace(){
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if(!vw || !vh) return null;
+  canvas.width = vw; canvas.height = vh;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(video, 0, 0, vw, vh);
+  const size = 0.62, gap = 0.012;
+  const cell = (size - gap*2) / 3;
+  const origin = (1-size)/2;
+  // The overlay grid's % coordinates are relative to the displayed 3:4 box (object-fit:cover),
+  // so recompute the equivalent crop region the browser applied within the native video frame.
+  const boxAspect = 3/4; // width/height of .camwrap
+  let cropW, cropH;
+  if (vw/vh > boxAspect){ cropH = vh; cropW = vh*boxAspect; } else { cropW = vw; cropH = vw/boxAspect; }
+  const cropX = (vw-cropW)/2, cropY=(vh-cropH)/2;
+
+  const colors = [];
+  for(let row=0; row<3; row++){
+    for(let col=0; col<3; col++){
+      const cx = cropX + (origin + col*(cell+gap) + cell/2) * cropW;
+      const cy = cropY + (origin + row*(cell+gap) + cell/2) * cropH;
+      const patch = Math.max(4, Math.round(cropW*0.03));
+      const px = Math.round(cx-patch/2), py=Math.round(cy-patch/2);
+      let data;
+      try{
+        data = ctx.getImageData(Math.max(0,px), Math.max(0,py), patch, patch).data;
+      }catch(pixelErr){
+        throw new Error('CANVAS_BLOCKED');
+      }
+      let r=0,g=0,b=0,n=0;
+      for(let i=0;i<data.length;i+=4){ r+=data[i]; g+=data[i+1]; b+=data[i+2]; n++; }
+      colors.push({r:r/n, g:g/n, b:b/n});
+    }
+  }
+  return colors;
+}
+
+function renderScanScreen(){
+  const face = SCAN_SEQUENCE[scanIndex];
+  const meta = SCAN_META[face];
+  document.getElementById('scan-title').textContent = `Scan face ${scanIndex+1} of 6 — ${meta.title}`;
+  document.getElementById('scan-instructions').textContent = meta.instr;
+  document.getElementById('facelabel-text').textContent = face;
+  document.getElementById('facelabel').querySelector('.swatch').style.background = 'var(--c-'+face+')';
+  renderGuideCube(face);
+  document.getElementById('scan-review').classList.add('hidden');
+  document.getElementById('review-actions').classList.add('hidden');
+  document.getElementById('btn-capture').classList.remove('hidden');
+  document.getElementById('btn-capture').disabled = false;
+}
+
+function renderGuideCube(targetFace){
+  const g = document.getElementById('scan-guide');
+  const highlight = (f)=> f===targetFace ? 'on' : '';
+  g.innerHTML = `
+    <div class="guide-cube">
+      <div class="box">
+        <div class="face f-top ${highlight('U')}"></div>
+        <div class="face f-front ${highlight('F')}"></div>
+        <div class="face f-right ${highlight('R')}"></div>
+      </div>
+    </div>
+    <div class="guide-text">Highlighted face = <b>${targetFace}</b>, the one to point your camera at right now.<br>(Back, Left and Down aren't visible in this little icon, but the same idea applies once you spin or flip the cube.)</div>
+  `;
+}
+
+let lastCaptured = null;
+document.getElementById('btn-capture').addEventListener('click', ()=>{
+  if(!video.videoWidth || !video.videoHeight){
+    const err=document.getElementById('cam-error');
+    err.textContent = "The camera feed hasn't started yet — give it a second and try again. If this keeps happening, check the camera permission for this page and reload.";
+    err.classList.remove('hidden');
+    return;
+  }
+  document.getElementById('cam-error').classList.add('hidden');
+  let colors;
+  try{
+    colors = sampleFace();
+  }catch(e){
+    const err=document.getElementById('cam-error');
+    if(e.message === 'CANVAS_BLOCKED'){
+      err.textContent = "This browser is blocking pixel access to the camera because the page was opened directly as a file (file://). Close this tab, and instead serve the file over a local server: open a terminal in its folder and run \"python3 -m http.server\", then visit http://localhost:8000/ on this device.";
+    } else {
+      err.textContent = "Something went wrong reading the camera frame: " + (e.message||e);
+    }
+    err.classList.remove('hidden');
+    return;
+  }
+  if(!colors){ return; }
+  lastCaptured = colors;
+  const grid = document.getElementById('review-grid');
+  grid.innerHTML='';
+  colors.forEach(c=>{
+    const sw=document.createElement('div');
+    sw.className='swatch3';
+    sw.style.background = `rgb(${c.r|0},${c.g|0},${c.b|0})`;
+    grid.appendChild(sw);
+  });
+  document.getElementById('scan-review').classList.remove('hidden');
+  document.getElementById('review-actions').classList.remove('hidden');
+  document.getElementById('btn-capture').classList.add('hidden');
+});
+document.getElementById('btn-retake').addEventListener('click', ()=>{
+  document.getElementById('scan-review').classList.add('hidden');
+  document.getElementById('review-actions').classList.add('hidden');
+  document.getElementById('btn-capture').classList.remove('hidden');
+});
+document.getElementById('btn-accept').addEventListener('click', ()=>{
+  const face = SCAN_SEQUENCE[scanIndex];
+  captured[face] = lastCaptured;
+  scanIndex++;
+  if(scanIndex >= SCAN_SEQUENCE.length){
+    finishScanning();
+  } else {
+    renderScanScreen();
+  }
+});
+document.getElementById('btn-start').addEventListener('click', async ()=>{
+  manualMode = false;
+  scanIndex = 0; captured = {};
+  showScreen('screen-scan');
+  await startCamera();
+  renderScanScreen();
+});
+document.getElementById('btn-manual').addEventListener('click', ()=>{
+  manualMode = true;
+  captured = {};
+  centerRGB = {};
+  labels = {};
+  FACE_STRING_ORDER.forEach(f=>{ labels[f] = new Array(9).fill(f); });
+  document.getElementById('review-title').textContent = 'Enter your cube\u2019s colors';
+  document.getElementById('review-sub').textContent = "Every face starts out solved. Tap a square to cycle it to the right color \u2014 keep tapping until it matches your real cube. The layout below matches the picture: U is the top, F is the side facing you, and so on.";
+  document.getElementById('facecontrols').classList.add('hidden');
+  showScreen('screen-review');
+  renderReview();
+});
+document.getElementById('btn-review-back').addEventListener('click', ()=>{
+  scanIndex = 0; captured = {}; labels = {}; manualMode = false;
+  showScreen('screen-intro');
+});
+document.getElementById('btn-rescan').addEventListener('click', ()=>{
+  scanIndex = 0; captured = {}; labels = {}; manualMode = false;
+  showScreen('screen-intro');
+});
+
+/* =========================================================================
+   6. COLOR CLASSIFICATION  (RGB -> Lab, nearest of the 6 discovered centers)
+   ========================================================================= */
+function rgb2lab({r,g,b}){
+  let [rr,gg,bb] = [r,g,b].map(v=>{
+    v/=255;
+    return v>0.04045 ? Math.pow((v+0.055)/1.055,2.4) : v/12.92;
+  });
+  const x = (rr*0.4124+gg*0.3576+bb*0.1805)/0.95047;
+  const y = (rr*0.2126+gg*0.7152+bb*0.0722)/1.00000;
+  const z = (rr*0.0193+gg*0.1192+bb*0.9505)/1.08883;
+  const f = t=> t>0.008856 ? Math.cbrt(t) : (7.787*t + 16/116);
+  const fx=f(x), fy=f(y), fz=f(z);
+  return {L:116*fy-16, a:500*(fx-fy), b:200*(fy-fz)};
+}
+function labDist(a,b){
+  return Math.sqrt((a.L-b.L)**2 + (a.a-b.a)**2 + (a.b-b.b)**2);
+}
+
+function classifyAll(){
+  FACE_STRING_ORDER.forEach(f=> centerRGB[f] = captured[f][4]);
+  const paletteLab = {};
+  FACE_STRING_ORDER.forEach(f=> paletteLab[f] = rgb2lab(centerRGB[f]));
+  labels = {};
+  FACE_STRING_ORDER.forEach(f=>{
+    labels[f] = captured[f].map(c=>{
+      const lab = rgb2lab(c);
+      let best=null, bestD=Infinity;
+      FACE_STRING_ORDER.forEach(pf=>{
+        const d = labDist(lab, paletteLab[pf]);
+        if(d<bestD){ bestD=d; best=pf; }
+      });
+      return best;
+    });
+    labels[f][4] = f; // center is always its own label, by definition
+  });
+}
+
+function finishScanning(){
+  manualMode = false;
+  stopCamera();
+  classifyAll();
+  document.getElementById('review-title').textContent = 'Check the colors';
+  document.getElementById('review-sub').textContent = 'This is the unfolded cube as we read it. Tap any square to fix a misread color. If a whole face looks rotated, use the controls below to spin it or rescan it.';
+  showScreen('screen-review');
+  renderReview();
+}
+
+/* =========================================================================
+   7. NET REVIEW SCREEN
+   ========================================================================= */
+const ROT_CW = [6,3,0,7,4,1,8,5,2]; // 3x3 index permutation for a 90 deg clockwise rotation
+
+function rotateFaceLabels(face){
+  const cur = labels[face];
+  labels[face] = ROT_CW.map(i=>cur[i]);
+  renderReview();
+}
+function rescanFace(face){
+  scanIndex = SCAN_SEQUENCE.indexOf(face);
+  showScreen('screen-scan');
+  startCamera().then(renderScanScreen);
+}
+
+function renderReview(){
+  document.getElementById('facecontrols').classList.toggle('hidden', manualMode);
+  const net = document.getElementById('net');
+  net.innerHTML='';
+  FACE_STRING_ORDER.forEach(face=>{
+    const fg = document.createElement('div');
+    fg.className = 'facegrid ' + face;
+    const lbl = document.createElement('div');
+    lbl.className='lbl'; lbl.textContent=face;
+    fg.appendChild(lbl);
+    for(let i=0;i<9;i++){
+      const cell = document.createElement('div');
+      cell.className='cell';
+      const c = labels[face][i];
+      cell.style.background = `var(--c-${c})`;
+      cell.title = `${face}${i+1}: ${c}`;
+      cell.addEventListener('click', ()=>{
+        const idx = FACE_STRING_ORDER.indexOf(labels[face][i]);
+        labels[face][i] = FACE_STRING_ORDER[(idx+1)%6];
+        renderReview();
+      });
+      fg.appendChild(cell);
+    }
+    net.appendChild(fg);
+  });
+
+  const fc = document.getElementById('facecontrols');
+  fc.innerHTML='';
+  FACE_STRING_ORDER.forEach(face=>{
+    const el = document.createElement('div');
+    el.className='fc';
+    el.innerHTML = `<span class="swatch" style="width:10px;height:10px;border-radius:3px;background:var(--c-${face});display:inline-block;"></span> ${face}`;
+    const rotBtn=document.createElement('button');
+    rotBtn.textContent='⟳';
+    rotBtn.title='Rotate this face 90°';
+    rotBtn.addEventListener('click', ()=>rotateFaceLabels(face));
+    const rescanBtn=document.createElement('button');
+    rescanBtn.textContent='↻';
+    rescanBtn.title='Rescan this face';
+    rescanBtn.addEventListener('click', ()=>rescanFace(face));
+    el.appendChild(rotBtn);
+    el.appendChild(rescanBtn);
+    fc.appendChild(el);
+  });
+
+  const counts = {};
+  FACE_STRING_ORDER.forEach(f=>counts[f]=0);
+  FACE_STRING_ORDER.forEach(f=> labels[f].forEach(c=>counts[c]++));
+  const cd = document.getElementById('counts');
+  cd.innerHTML='';
+  let allGood = true;
+  FACE_STRING_ORDER.forEach(f=>{
+    const chip=document.createElement('div');
+    const bad = counts[f]!==9;
+    if(bad) allGood=false;
+    chip.className='countchip'+(bad?' bad':'');
+    chip.innerHTML = `<span class="sw" style="background:var(--c-${f})"></span> ${counts[f]}`;
+    cd.appendChild(chip);
+  });
+
+  const msg = document.getElementById('review-msg');
+  const solveBtn = document.getElementById('btn-solve');
+  if(!allGood){
+    msg.innerHTML = `<div class="msgbox err">Each color should appear exactly 9 times. Tap mismatched squares to fix a misread, or rescan a face that looks off.</div>`;
+    solveBtn.disabled = true;
+  } else {
+    msg.innerHTML = '';
+    solveBtn.disabled = false;
+  }
+}
+
+function buildFaceletString(){
+  let s = '';
+  FACE_STRING_ORDER.forEach(f=> s += labels[f].join(''));
+  return s;
+}
+
+function rotN(arr,n){ let a=arr.slice(); for(let k=0;k<n;k++) a=ROT_CW.map(i=>a[i]); return a; }
+
+function isReachable(faceLabelsObj){
+  const s = FACE_STRING_ORDER.map(f=>faceLabelsObj[f].join('')).join('');
+  try{
+    const c = Cube.fromString(s);
+    return c.asString() === s;
+  }catch(e){ return false; }
+}
+
+function tryAutoFix(){
+  if(isReachable(labels)){
+    document.getElementById('review-msg').innerHTML = `<div class="msgbox ok">This is already a valid, solvable cube — no fix needed.</div>`;
+    return;
+  }
+  // brute force: try rotating exactly one face by 1/2/3 quarter turns, see if any yields a reachable cube
+  for(const face of FACE_STRING_ORDER){
+    for(let n=1;n<=3;n++){
+      const trial = {}; FACE_STRING_ORDER.forEach(f=> trial[f]=labels[f].slice());
+      trial[face] = rotN(labels[face], n);
+      if(isReachable(trial)){
+        labels = trial;
+        renderReview();
+        document.getElementById('review-msg').innerHTML = `<div class="msgbox ok">Fixed — the <b>${face}</b> face was scanned rotated. Rotated it back for you.</div>`;
+        return;
+      }
+    }
+  }
+  document.getElementById('review-msg').innerHTML = `<div class="msgbox err">Couldn't auto-fix this one. Double-check the color counts above, or try rescanning the face that looks most suspicious.</div>`;
+}
+document.getElementById('btn-autofix').addEventListener('click', tryAutoFix);
+
+/* =========================================================================
+   8. SOLVE ORCHESTRATION
+   ========================================================================= */
+let solutionMoves = [];
+let initialModel = null; // sticker model built from the (possibly corrected) scan
+
+function buildStickerModel(faceletStr){
+  const model = {}; // "x,y,z|nx,ny,nz" -> color letter
+  let idx=0;
+  FACE_STRING_ORDER.forEach(face=>{
+    for(let row=0; row<3; row++){
+      for(let col=0; col<3; col++){
+        const color = faceletStr[idx++];
+        const [x,y,z] = facePos(face,row,col);
+        const n = faceNormal(face);
+        model[`${x},${y},${z}|${n}`] = color;
+      }
+    }
+  });
+  return model;
+}
+
+async function handleSolve(){
+  const btn = document.getElementById('btn-solve');
+  btn.disabled = true;
+  const msg = document.getElementById('review-msg');
+
+  const faceletStr = buildFaceletString();
+  let cube;
+  try{
+    cube = Cube.fromString(faceletStr);
+  }catch(e){
+    msg.innerHTML = `<div class="msgbox err">That scan doesn't look like a real cube. Try "Try auto-fix" or rescan a face.</div>`;
+    btn.disabled = false;
+    return;
+  }
+  if(cube.asString() !== faceletStr){
+    msg.innerHTML = `<div class="msgbox err">This scan isn't a state a real cube can reach — most likely one face is rotated. Try "Try auto-fix", or rescan the face that looks suspicious.</div>`;
+    btn.disabled = false;
+    return;
+  }
+
+  initialModel = buildStickerModel(faceletStr);
+
+  if(cube.isSolved()){
+    solutionMoves = [];
+    msg.innerHTML = '';
+    btn.disabled = false;
+    enterSolveScreen(true);
+    return;
+  }
+
+  msg.innerHTML = `<div class="msgbox info"><span class="spinner" style="display:inline-block;vertical-align:-3px;"></span> Calculating a solution…</div>`;
+
+  let data;
+  try{
+    const resp = await fetch('/api/solve', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({facelets: faceletStr})
+    });
+    data = await resp.json();
+    if(!resp.ok) throw new Error(data.error || 'Solve request failed');
+  }catch(e){
+    msg.innerHTML = `<div class="msgbox err">Couldn't reach the solving server (${e.message}). Make sure the Python app (app.py) is still running.</div>`;
+    btn.disabled = false;
+    return;
+  }
+
+  solutionMoves = data.solution || [];
+  msg.innerHTML = '';
+  btn.disabled = false;
+  enterSolveScreen(!!data.alreadySolved);
+}
+document.getElementById('btn-solve').addEventListener('click', handleSolve);
+
+/* =========================================================================
+   9. 3D VIEWER + ANIMATED PLAYBACK
+   ========================================================================= */
+const FACE_COLOR_HEX = {}; // filled in with actual scanned colors for realism
+function computeFaceColorHex(){
+  FACE_STRING_ORDER.forEach(f=>{
+    const c = centerRGB[f] || STANDARD_RGB[f];
+    FACE_COLOR_HEX[f] = (Math.round(c.r)<<16) | (Math.round(c.g)<<8) | Math.round(c.b);
+  });
+}
+
+let renderer, scene, camera3, cubies=[], animating=false;
+let currentStep = -1; // index of the NEXT move to play (i.e. moves[0..currentStep-1] applied)
+let playing = false, playTimer=null;
+let orbit = { az: 0.55, el: 0.45, dist: 6.2 };
+
+function initViewer(){
+  const wrap = document.getElementById('viewer');
+  if(renderer) return; // only build once
+  const w = wrap.clientWidth, h = wrap.clientHeight;
+  renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
+  renderer.setSize(w,h);
+  wrap.insertBefore(renderer.domElement, wrap.firstChild);
+
+  scene = new THREE.Scene();
+  camera3 = new THREE.PerspectiveCamera(35, w/h, 0.1, 100);
+
+  const amb = new THREE.AmbientLight(0xffffff, 0.65);
+  scene.add(amb);
+  const d1 = new THREE.DirectionalLight(0xffffff, 0.55);
+  d1.position.set(4,6,5);
+  scene.add(d1);
+  const d2 = new THREE.DirectionalLight(0xffffff, 0.25);
+  d2.position.set(-4,-3,-5);
+  scene.add(d2);
+
+  updateCameraFromOrbit();
+
+  // manual drag-to-orbit
+  let dragging=false, lastX=0, lastY=0;
+  const dom = renderer.domElement;
+  const onDown = (x,y)=>{ dragging=true; lastX=x; lastY=y; };
+  const onMove = (x,y)=>{
+    if(!dragging) return;
+    const dx=x-lastX, dy=y-lastY; lastX=x; lastY=y;
+    orbit.az -= dx*0.008;
+    orbit.el = Math.max(-1.3, Math.min(1.3, orbit.el + dy*0.008));
+    updateCameraFromOrbit();
+  };
+  const onUp = ()=>{ dragging=false; };
+  dom.addEventListener('mousedown', e=>onDown(e.clientX,e.clientY));
+  window.addEventListener('mousemove', e=>onMove(e.clientX,e.clientY));
+  window.addEventListener('mouseup', onUp);
+  dom.addEventListener('touchstart', e=>{ const t=e.touches[0]; onDown(t.clientX,t.clientY); }, {passive:true});
+  dom.addEventListener('touchmove', e=>{ const t=e.touches[0]; onMove(t.clientX,t.clientY); }, {passive:true});
+  dom.addEventListener('touchend', onUp);
+
+  window.addEventListener('resize', ()=>{
+    const w2=wrap.clientWidth, h2=wrap.clientHeight;
+    if(!w2||!h2) return;
+    renderer.setSize(w2,h2);
+    camera3.aspect = w2/h2;
+    camera3.updateProjectionMatrix();
+  });
+
+  animate();
+}
+function updateCameraFromOrbit(){
+  const {az,el,dist} = orbit;
+  camera3.position.set(
+    dist*Math.cos(el)*Math.sin(az),
+    dist*Math.sin(el),
+    dist*Math.cos(el)*Math.cos(az)
+  );
+  camera3.lookAt(0,0,0);
+}
+function animate(){
+  requestAnimationFrame(animate);
+  if(renderer) renderer.render(scene, camera3);
+}
+
+const PLASTIC = 0x14161c;
+function buildCubies(model){
+  cubies.forEach(c=> scene.remove(c.mesh));
+  cubies = [];
+  const size = 0.94, gap = 0.03;
+  for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++)for(let z=-1;z<=1;z++){
+    if(x===0&&y===0&&z===0) continue;
+    const group = new THREE.Group();
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(size,size,size),
+      new THREE.MeshStandardMaterial({color:PLASTIC, roughness:0.7, metalness:0.05})
+    );
+    group.add(body);
+    const dirs = [
+      {n:[1,0,0], rot:[0,Math.PI/2,0]},
+      {n:[-1,0,0], rot:[0,-Math.PI/2,0]},
+      {n:[0,1,0], rot:[-Math.PI/2,0,0]},
+      {n:[0,-1,0], rot:[Math.PI/2,0,0]},
+      {n:[0,0,1], rot:[0,0,0]},
+      {n:[0,0,-1], rot:[0,Math.PI,0]},
+    ];
+    dirs.forEach(d=>{
+      if(d.n[0]!==0 && d.n[0]!==x) return;
+      if(d.n[1]!==0 && d.n[1]!==y) return;
+      if(d.n[2]!==0 && d.n[2]!==z) return;
+      // this direction is an exterior face of this cubie only if it matches the cubie's own coordinate on that axis
+      const isExterior = (d.n[0]!==0 && x===d.n[0]) || (d.n[1]!==0 && y===d.n[1]) || (d.n[2]!==0 && z===d.n[2]);
+      if(!isExterior) return;
+      const key = `${x},${y},${z}|${d.n}`;
+      const colorLetter = model[key];
+      if(!colorLetter) return;
+      const hex = FACE_COLOR_HEX[colorLetter];
+      const plane = new THREE.Mesh(
+        new THREE.PlaneGeometry(size*0.82, size*0.82),
+        new THREE.MeshStandardMaterial({color:hex, roughness:0.45, metalness:0.05})
+      );
+      plane.position.set(d.n[0]*size/2*1.001, d.n[1]*size/2*1.001, d.n[2]*size/2*1.001);
+      plane.rotation.set(d.rot[0], d.rot[1], d.rot[2]);
+      group.add(plane);
+    });
+    group.position.set(x,y,z);
+    group.userData.grid = [x,y,z];
+    scene.add(group);
+    cubies.push({mesh:group});
+  }
+}
+
+function moveDescription(mv){
+  const {face,mult} = parseMove(mv);
+  const names = {U:'top',D:'bottom',F:'front',B:'back',R:'right',L:'left'};
+  const dir = mult===2 ? '180°' : (mult===1 ? 'clockwise' : 'counter-clockwise');
+  return `Turn the ${names[face]} face ${dir}`;
+}
+
+function applyMoveInstant(mv){
+  // snaps cubie grid positions/orientations exactly (used when jumping steps without animation)
+  const {axis, theta, layerAxis, layerVal} = moveEffAxisAngle(mv);
+  const layerIdx = {x:0,y:1,z:2}[layerAxis];
+  const q = new THREE.Quaternion();
+  const axisVec = axis==='x' ? new THREE.Vector3(1,0,0) : axis==='y' ? new THREE.Vector3(0,1,0) : new THREE.Vector3(0,0,1);
+  q.setFromAxisAngle(axisVec, theta);
+  cubies.forEach(c=>{
+    const g = c.mesh.userData.grid;
+    if(g[layerIdx] !== layerVal) return;
+    const newPos = rotateVec(g, axis, mult_from_theta(theta));
+    c.mesh.userData.grid = newPos;
+    c.mesh.position.set(newPos[0], newPos[1], newPos[2]);
+    c.mesh.quaternion.premultiply(q);
+  });
+}
+function mult_from_theta(theta){
+  // theta = -PI/2 * effMult  =>  effMult = -theta / (PI/2)
+  return Math.round(-theta/(Math.PI/2));
+}
+
+function animateMove(mv, duration, onDone){
+  const {axis, theta, layerAxis, layerVal} = moveEffAxisAngle(mv);
+  const layerIdx = {x:0,y:1,z:2}[layerAxis];
+  const axisVec = axis==='x' ? new THREE.Vector3(1,0,0) : axis==='y' ? new THREE.Vector3(0,1,0) : new THREE.Vector3(0,0,1);
+  const affected = cubies.filter(c=> c.mesh.userData.grid[layerIdx]===layerVal);
+  const startPos = affected.map(c=> c.mesh.position.clone());
+  const startQuat = affected.map(c=> c.mesh.quaternion.clone());
+  const t0 = performance.now();
+  animating = true;
+  function frame(now){
+    const t = Math.min(1, (now-t0)/duration);
+    const ease = t<0.5 ? 2*t*t : 1-Math.pow(-2*t+2,2)/2; // easeInOutQuad
+    const curTheta = theta*ease;
+    const q = new THREE.Quaternion().setFromAxisAngle(axisVec, curTheta);
+    affected.forEach((c,i)=>{
+      c.mesh.position.copy(startPos[i]).applyQuaternion(q);
+      c.mesh.quaternion.copy(q).multiply(startQuat[i]);
+    });
+    if(t<1){ requestAnimationFrame(frame); }
+    else{
+      // snap exactly
+      affected.forEach((c,i)=>{
+        const g = c.mesh.userData.grid;
+        const newPos = rotateVec(g, axis, mult_from_theta(theta));
+        c.mesh.userData.grid = newPos;
+        c.mesh.position.set(newPos[0], newPos[1], newPos[2]);
+      });
+      animating = false;
+      if(onDone) onDone();
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+function resetViewerToStep(step){
+  buildCubies(initialModel);
+  for(let i=0;i<step;i++) applyMoveInstant(solutionMoves[i]);
+  currentStep = step;
+  updatePlaybackUI();
+}
+
+function updatePlaybackUI(){
+  const total = solutionMoves.length;
+  document.getElementById('step-counter').textContent = `Step ${currentStep} / ${total}`;
+  document.getElementById('progressfill').style.width = total? ((currentStep/total)*100)+'%' : '0%';
+  const chip = document.getElementById('movechip');
+  const desc = document.getElementById('movedesc');
+  if(currentStep < total){
+    chip.textContent = solutionMoves[currentStep];
+    desc.textContent = moveDescription(solutionMoves[currentStep]);
+  } else {
+    chip.textContent = total? '✓' : '—';
+    desc.textContent = total ? 'Solved! Great cube.' : 'Already solved — nothing to do here.';
+  }
+  document.getElementById('btn-prev').disabled = currentStep<=0 || animating;
+  document.getElementById('btn-next').disabled = currentStep>=total || animating;
+}
+
+function stepForward(){
+  if(animating || currentStep>=solutionMoves.length) return;
+  const mv = solutionMoves[currentStep];
+  const speed = parseInt(document.getElementById('speed-select').value,10);
+  document.getElementById('movechip').textContent = mv;
+  document.getElementById('movedesc').textContent = moveDescription(mv);
+  updatePlaybackUI();
+  animateMove(mv, speed, ()=>{
+    currentStep++;
+    updatePlaybackUI();
+    if(playing) scheduleNext();
+  });
+}
+function stepBack(){
+  if(animating || currentStep<=0) return;
+  resetViewerToStep(currentStep-1);
+}
+function scheduleNext(){
+  if(currentStep>=solutionMoves.length){ setPlaying(false); return; }
+  const speed = parseInt(document.getElementById('speed-select').value,10);
+  playTimer = setTimeout(()=>{ if(playing) stepForward(); }, speed*0.15);
+}
+function setPlaying(p){
+  playing = p;
+  document.getElementById('btn-play').textContent = playing ? '⏸ Pause' : '▶ Play';
+  if(playing){
+    if(currentStep>=solutionMoves.length){ resetViewerToStep(0); }
+    stepForward();
+  } else if(playTimer){ clearTimeout(playTimer); }
+}
+document.getElementById('btn-play').addEventListener('click', ()=> setPlaying(!playing));
+document.getElementById('btn-next').addEventListener('click', ()=>{ setPlaying(false); stepForward(); });
+document.getElementById('btn-prev').addEventListener('click', ()=>{ setPlaying(false); stepBack(); });
+
+function enterSolveScreen(alreadySolved){
+  computeFaceColorHex();
+  showScreen('screen-solve');
+  document.getElementById('solve-title').textContent = alreadySolved ? 'Already solved!' : `Solution — ${solutionMoves.length} moves`;
+  document.getElementById('solve-sub').textContent = alreadySolved
+    ? "This cube is already solved — nothing to animate."
+    : "Drag the cube to look around. Use play, or step through one move at a time.";
+  initViewer();
+  resetViewerToStep(0);
+  setPlaying(false);
+}
+document.getElementById('btn-rescan').addEventListener('click', ()=>{
+  setPlaying(false);
+  scanIndex = 0; captured = {}; labels = {};
+  showScreen('screen-intro');
+});
+
+})();
+</script>
+</body>
+</html>
