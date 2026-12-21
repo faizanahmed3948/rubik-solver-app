@@ -1,4 +1,13 @@
-# Cube Solver (Flask + Python solver)
+# Cube Solver
+
+Scan a scrambled Rubik's Cube with your camera and get an animated,
+step-by-step solution. Built with JavaScript, Three.js, Python and Flask.
+
+| Enter or check the colors | Follow the solution |
+|---|---|
+| ![The unfolded cube with every sticker color](docs/screenshots/review.png) | ![The 3D cube with playback controls](docs/screenshots/solve.png) |
+
+## How it works
 
 Scanning and color-matching happen in the browser (a camera can only be
 read by browser JavaScript). The actual solving algorithm runs in
@@ -7,8 +16,9 @@ API. The frontend sends the scanned cube state to `/api/solve` and gets
 back the move list.
 
 ```
-rubik-flask-app/
+rubik-solver-app/
 ├── app.py             ← Flask app: serves the frontend + /api/solve
+├── test_app.py        ← tests (random scrambles are solved and checked)
 ├── requirements.txt
 ├── Procfile            ← used by most Python hosts (gunicorn)
 └── public/
@@ -24,6 +34,13 @@ python3 app.py
 
 Then open **http://localhost:5000**. (Camera access needs `localhost` or
 real https — see the note at the bottom.)
+
+## Run the tests
+
+```
+pip install pytest
+pytest
+```
 
 ## Deploying somewhere other than Netlify
 
