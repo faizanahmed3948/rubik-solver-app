@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Cube Solver — scan &amp; solve</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -245,7 +245,7 @@ a{color:var(--accent);}
           <li><span class="n">3</span> Get a full step-by-step animated solution</li>
         </ol>
       </div>
-      <div class="msgbox info">Needs camera access, and works best in good, even light. This runs entirely in your browser — nothing is uploaded anywhere.</div>
+      <div class="msgbox info">Needs camera access, and works best in good, even light. Your camera pictures never leave your device. Only the 54 colors are sent, to work out the solution.</div>
       <button class="btn" id="btn-start">Start scanning</button>
       <button class="btn ghost" id="btn-manual" style="margin-top:10px;">Or enter colors manually →</button>
     </section>
@@ -1487,6 +1487,8 @@ let labels = {};        // face -> array of 9 face-letter labels (after classifi
 let centerRGB = {};      // face -> {r,g,b} its center sticker color
 let stream = null;
 let manualMode = false;
+let rescanning = false;  // true while re-scanning a single face from the review screen
+let corrected = {};      // face -> {index: letter} squares fixed by hand, kept when another face is re-scanned
 
 // Standard WCA-style sticker colors, matching the CSS --c-U/D/F/B/R/L variables.
 // Used as the 3D viewer's fallback palette in manual-entry mode (no photographed centers exist).
@@ -1693,15 +1695,15 @@ document.getElementById('btn-accept').addEventListener('click', ()=>{
   const face = SCAN_SEQUENCE[scanIndex];
   captured[face] = lastCaptured;
   scanIndex++;
-  if(scanIndex >= SCAN_SEQUENCE.length){
+  if(rescanning || scanIndex >= SCAN_SEQUENCE.length){
     finishScanning();
   } else {
     renderScanScreen();
   }
 });
 document.getElementById('btn-start').addEventListener('click', async ()=>{
-  manualMode = false;
-  scanIndex = 0; captured = {};
+  manualMode = false; rescanning = false;
+  scanIndex = 0; captured = {}; corrected = {};
   showScreen('screen-scan');
   await startCamera();
   renderScanScreen();
@@ -1761,12 +1763,13 @@ function classifyAll(){
       });
       return best;
     });
+    Object.assign(labels[f], corrected[f] || {}); // keep squares the user already fixed
     labels[f][4] = f; // center is always its own label, by definition
   });
 }
 
 function finishScanning(){
-  manualMode = false;
+  manualMode = false; rescanning = false;
   stopCamera();
   classifyAll();
   document.getElementById('review-title').textContent = 'Check the colors';
@@ -1783,9 +1786,12 @@ const ROT_CW = [6,3,0,7,4,1,8,5,2]; // 3x3 index permutation for a 90 deg clockw
 function rotateFaceLabels(face){
   const cur = labels[face];
   labels[face] = ROT_CW.map(i=>cur[i]);
+  corrected[face] = Object.assign({}, labels[face]);
   renderReview();
 }
 function rescanFace(face){
+  rescanning = true;          // come straight back to the review after this one face
+  delete corrected[face];
   scanIndex = SCAN_SEQUENCE.indexOf(face);
   showScreen('screen-scan');
   startCamera().then(renderScanScreen);
@@ -1810,6 +1816,7 @@ function renderReview(){
       cell.addEventListener('click', ()=>{
         const idx = FACE_STRING_ORDER.indexOf(labels[face][i]);
         labels[face][i] = FACE_STRING_ORDER[(idx+1)%6];
+        (corrected[face] = corrected[face] || {})[i] = labels[face][i];
         renderReview();
       });
       fg.appendChild(cell);
@@ -1890,6 +1897,7 @@ function tryAutoFix(){
       trial[face] = rotN(labels[face], n);
       if(isReachable(trial)){
         labels = trial;
+        corrected[face] = Object.assign({}, trial[face]);
         renderReview();
         document.getElementById('review-msg').innerHTML = `<div class="msgbox ok">Fixed — the <b>${face}</b> face was scanned rotated. Rotated it back for you.</div>`;
         return;
@@ -1962,9 +1970,15 @@ async function handleSolve(){
       body: JSON.stringify({facelets: faceletStr})
     });
     data = await resp.json();
-    if(!resp.ok) throw new Error(data.error || 'Solve request failed');
+    if(!resp.ok){
+      // The server answered: it just can't solve this scan. Say why.
+      msg.innerHTML = '<div class="msgbox err"></div>';
+      msg.firstChild.textContent = data.error || 'This scan could not be solved. Check the colors and try again.';
+      btn.disabled = false;
+      return;
+    }
   }catch(e){
-    msg.innerHTML = `<div class="msgbox err">Couldn't reach the solving server (${e.message}). Make sure the Python app (app.py) is still running.</div>`;
+    msg.innerHTML = `<div class="msgbox err">Couldn't reach the solving server. Check your connection, or make sure the Python app (app.py) is still running.</div>`;
     btn.disabled = false;
     return;
   }
@@ -1990,7 +2004,7 @@ function computeFaceColorHex(){
 let renderer, scene, camera3, cubies=[], animating=false;
 let currentStep = -1; // index of the NEXT move to play (i.e. moves[0..currentStep-1] applied)
 let playing = false, playTimer=null;
-let orbit = { az: 0.55, el: 0.45, dist: 6.2 };
+let orbit = { az: 0.55, el: 0.45, dist: 8.8 }; // far enough back to fit the whole cube at any angle
 
 function initViewer(){
   const wrap = document.getElementById('viewer');
