@@ -1,5 +1,11 @@
 # Cube Solver
 
+**Scramble a Rubik's Cube, show it to your camera, and follow along until it's solved.**
+
+<p align="center">
+  <img src="docs/solving.gif" width="420" alt="A scrambled 3D cube solving itself one move at a time, with the name of each move above it">
+</p>
+
 Scan a scrambled Rubik's Cube with your camera and get an animated,
 step-by-step solution. Built with JavaScript, Three.js, Python and Flask.
 
@@ -7,13 +13,33 @@ step-by-step solution. Built with JavaScript, Three.js, Python and Flask.
 |---|---|
 | ![The unfolded cube with every sticker color](docs/screenshots/review.png) | ![The 3D cube with playback controls](docs/screenshots/solve.png) |
 
+> **Did you know?** However badly a cube is scrambled, it can always be solved in 20 moves or fewer. The solver here doesn't always find the very shortest answer, but it gets close in a moment.
+
 ## How it works
+
+```mermaid
+flowchart LR
+    A["Your cube"] -->|camera| B["Browser reads<br>54 sticker colors"]
+    B --> C["You check<br>the colors"]
+    C -->|54 letters| D["Python finds<br>the moves"]
+    D -->|list of moves| E["3D cube shows<br>each step"]
+```
 
 Scanning and color-matching happen in the browser (a camera can only be
 read by browser JavaScript). The actual solving algorithm runs in
 **Python**, using the `kociemba` two-phase solver, behind a small Flask
 API. The frontend sends the scanned cube state to `/api/solve` and gets
 back the move list.
+
+## Clever little things inside
+
+- **It learns your cube's colors.** Orange under a warm lamp can look red. Instead of comparing with fixed colors, the app compares every sticker with the six centers of *your* cube, in your light.
+- **It can spot a sideways scan.** If one face was scanned at the wrong angle, **Try auto-fix** turns each face until the cube is one that can really exist.
+- **It knows an impossible cube.** Flip a single edge piece and no amount of turning will ever solve it. The app says so instead of guessing.
+- **Your pictures stay with you.** Camera images never leave your device. Only the 54 colors are sent.
+- **No camera? No problem.** You can tap in the colors by hand.
+
+## What's in the folder
 
 ```
 rubik-solver-app/
@@ -41,6 +67,10 @@ real https — see the note at the bottom.)
 pip install pytest
 pytest
 ```
+
+The tests scramble a virtual cube 25 different ways, ask the app to solve
+each one, then play the moves back to check that the cube really ends up
+solved.
 
 ## Deploying somewhere other than Netlify
 
